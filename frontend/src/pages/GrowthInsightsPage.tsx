@@ -8,58 +8,67 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { api, type GrowthPayload } from "@/lib/api";
 import { formatINR } from "@/lib/format";
-import { ChartContainer, KpiCard, PageHeader, StatusBadge } from "@/components/shared";
-
-const WEEKLY_COMPARISON = [
-  { day: "Mon", previous: 7600, current: 8420 },
-  { day: "Tue", previous: 8100, current: 9150 },
-  { day: "Wed", previous: 7400, current: 7890 },
-  { day: "Thu", previous: 8500, current: 9640 },
-  { day: "Fri", previous: 9400, current: 10820 },
-  { day: "Sat", previous: 11800, current: 13450 },
-  { day: "Sun", previous: 12300, current: 14920 },
-];
-
-const FORECAST_ROWS = [
-  {
-    product: "Amul Taaza Toned Milk 1L",
-    next7d: "128 litres",
-    next30d: "540 litres",
-    currentStock: "6 litres",
-    note: "Weekend demand +28% above weekday average",
-  },
-  {
-    product: "Maggi 2-Minute Noodles 70g",
-    next7d: "155 pcs",
-    next30d: "640 pcs",
-    currentStock: "48 pcs",
-    note: "Sunday spike observed across last 4 weeks",
-  },
-  {
-    product: "Aashirvaad Shudh Chakki Atta 5kg",
-    next7d: "18 packs",
-    next30d: "72 packs",
-    currentStock: "8 packs",
-    note: "Consistent weekly staples demand",
-  },
-  {
-    product: "Britannia 100% Whole Wheat Bread",
-    next7d: "22 packs",
-    next30d: "88 packs",
-    currentStock: "19 packs",
-    note: "Slow-moving relative to shelf expiry (2 days)",
-  },
-];
+import {
+  ChartContainer,
+  EmptyState,
+  KpiCard,
+  LoadingSkeleton,
+  PageHeader,
+  StatusBadge,
+} from "@/components/shared";
+import { Button } from "@/components/ui/button";
 
 export function GrowthInsightsPage() {
   const [horizon, setHorizon] = React.useState<"7d" | "30d">("7d");
+  const [data, setData] = React.useState<GrowthPayload | null>(null);
+  const [loading, setLoading] = React.useState(true);
+  const [error, setError] = React.useState<string | null>(null);
+
+  const loadGrowth = React.useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      setData(await api.getGrowth());
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load analytics");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  React.useEffect(() => {
+    void loadGrowth();
+  }, [loadGrowth]);
+
+  if (loading && !data) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Growth Insights" subtitle="Computing historical comparisons" />
+        <LoadingSkeleton rows={6} />
+      </div>
+    );
+  }
+
+  if (error && !data) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Growth Insights" />
+        <EmptyState
+          title="Unable to load growth analytics"
+          description={error}
+          action={<Button onClick={() => void loadGrowth()}>Retry</Button>}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Growth Insights"
-        subtitle="Historical sales comparisons, product velocity, and clearly labelled demand estimates"
+        subtitle="Historical 60-day sales comparisons, product velocity, and clearly labelled demand estimates"
         actions={
           <div className="inline-flex rounded-lg border border-[#E7EBE8] bg-white p-0.5">
             <button
@@ -85,21 +94,39 @@ export function GrowthInsightsPage() {
       />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <KpiCard label="Weekly revenue" value={formatINR(74290)} comparison="+14.1% vs previous week" tone="positive" />
-        <KpiCard label="Monthly revenue" value={formatINR(278790)} comparison="+11.4% vs previous month" tone="positive" />
-        <KpiCard label="Monthly profit estimate" value={formatINR(47390)} comparison="~17.0% gross margin" />
-        <KpiCard label="Repeat customer rate" value="68%" comparison="42 returning buyers this month" />
+        <KpiCard
+          label="Weekly revenue"
+          value={formatINR(data!.weekly_revenue)}
+          comparison={`${data!.weekly_growth_pct >= 0 ? "+" : ""}${data!.weekly_growth_pct}% vs previous week`}
+          tone={data!.weekly_growth_pct >= 0 ? "positive" : "warning"}
+        />
+        <KpiCard
+          label="Monthly revenue"
+          value={formatINR(data!.monthly_revenue)}
+          comparison={`${data!.monthly_growth_pct >= 0 ? "+" : ""}${data!.monthly_growth_pct}% vs previous month`}
+          tone={data!.monthly_growth_pct >= 0 ? "positive" : "warning"}
+        />
+        <KpiCard
+          label="Monthly profit estimate"
+          value={formatINR(data!.monthly_profit_estimate)}
+          comparison="Computed from order item costs"
+        />
+        <KpiCard
+          label="Repeat customer rate"
+          value={`${data!.repeat_customer_rate}%`}
+          comparison={`${data!.active_repeat_buyers} returning buyers this month`}
+        />
       </div>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
         <ChartContainer
           title="Current week vs previous week"
-          subtitle="Actual recorded daily revenue (INR)"
+          subtitle="Actual recorded daily revenue from SQLite orders"
           className="xl:col-span-2"
         >
           <div className="h-[290px] w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={WEEKLY_COMPARISON}>
+              <BarChart data={data!.weekly_comparison}>
                 <CartesianGrid stroke="#E7EBE8" strokeDasharray="3 3" vertical={false} />
                 <XAxis dataKey="day" tick={{ fill: "#78827D", fontSize: 12 }} axisLine={false} tickLine={false} />
                 <YAxis
@@ -123,25 +150,28 @@ export function GrowthInsightsPage() {
 
         <section className="rounded-xl border border-[#E7EBE8] bg-white p-5 space-y-3">
           <div className="flex items-center justify-between">
-            <h2 className="text-[15px] font-medium text-[#202824]">AI recommendations</h2>
-            <StatusBadge label="Grounded" tone="info" />
+            <h2 className="text-[15px] font-medium text-[#202824]">Inventory valuation</h2>
+            <StatusBadge
+              label={data!.has_sufficient_history ? "60d history verified" : "Limited history"}
+              tone="info"
+            />
           </div>
           <div className="rounded-lg border border-[#E7EBE8] bg-[#F7F8F7] p-3 text-xs">
-            <p className="font-medium text-[#202824]">Weekend Maggi & Milk surge</p>
-            <p className="mt-1 text-[#78827D]">
-              Maggi sales increase on Sundays (+24%). Keep at least 60 packs before Saturday evening.
+            <p className="text-[#78827D]">Cost value</p>
+            <p className="mt-1 text-base font-medium text-[#202824] tabular-nums">
+              {formatINR(data!.inventory_cost_valuation)}
             </p>
           </div>
           <div className="rounded-lg border border-[#E7EBE8] bg-[#F7F8F7] p-3 text-xs">
-            <p className="font-medium text-[#202824]">Milk stock insufficient for weekend</p>
-            <p className="mt-1 text-[#78827D]">
-              Amul Taaza 1L dropped to 6 litres vs 18L/day weekend demand.
+            <p className="text-[#78827D]">Retail value</p>
+            <p className="mt-1 text-base font-medium text-[#202824] tabular-nums">
+              {formatINR(data!.inventory_retail_valuation)}
             </p>
           </div>
           <div className="rounded-lg border border-[#E7EBE8] bg-[#F7F8F7] p-3 text-xs">
-            <p className="font-medium text-[#202824]">Slow-moving bakery alert</p>
+            <p className="font-medium text-[#202824]">Data-grounded observations</p>
             <p className="mt-1 text-[#78827D]">
-              Britannia Whole Wheat Bread is moving slower than reorder pace; reduce next PO by 20%.
+              Forecast numbers below are estimates calculated from 30-day order items and weekday distributions.
             </p>
           </div>
         </section>
@@ -154,7 +184,7 @@ export function GrowthInsightsPage() {
               Demand forecast ({horizon === "7d" ? "Next 7 days" : "Next 30 days"})
             </h2>
             <p className="mt-0.5 text-xs text-[#78827D]">
-              Weighted moving-average estimates based on historical orders and weekday patterns
+              Estimated demand computed from historical order velocity
             </p>
           </div>
           <StatusBadge label="Estimate (not guaranteed)" tone="warning" />
@@ -166,6 +196,7 @@ export function GrowthInsightsPage() {
               <tr>
                 <th scope="col" className="px-4 py-2.5 text-xs font-medium text-[#78827D]">Product</th>
                 <th scope="col" className="px-4 py-2.5 text-xs font-medium text-[#78827D]">Current stock</th>
+                <th scope="col" className="px-4 py-2.5 text-xs font-medium text-[#78827D]">30d actual sold</th>
                 <th scope="col" className="px-4 py-2.5 text-xs font-medium text-[#78827D]">
                   Estimated demand ({horizon})
                 </th>
@@ -173,12 +204,17 @@ export function GrowthInsightsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E7EBE8]">
-              {FORECAST_ROWS.map((row) => (
-                <tr key={row.product}>
-                  <td className="px-4 py-3 font-medium text-[#202824]">{row.product}</td>
-                  <td className="px-4 py-3 text-xs text-[#78827D] tabular-nums">{row.currentStock}</td>
+              {data!.forecasts.map((row) => (
+                <tr key={row.product_id}>
+                  <td className="px-4 py-3 font-medium text-[#202824]">{row.product_name}</td>
+                  <td className="px-4 py-3 text-xs text-[#78827D] tabular-nums">
+                    {row.current_stock} {row.unit}
+                  </td>
+                  <td className="px-4 py-3 text-xs text-[#78827D] tabular-nums">
+                    {row.sold_last_30d} {row.unit}
+                  </td>
                   <td className="px-4 py-3 text-xs font-medium text-[#327A68] tabular-nums">
-                    {horizon === "7d" ? row.next7d : row.next30d}
+                    {horizon === "7d" ? row.estimated_7d_demand : row.estimated_30d_demand} {row.unit}
                   </td>
                   <td className="px-4 py-3 text-xs text-[#78827D]">{row.note}</td>
                 </tr>

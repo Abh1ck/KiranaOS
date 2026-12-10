@@ -82,6 +82,7 @@ export interface Order {
   discountAmount: number;
   taxAmount: number;
   totalAmount: number;
+  invoiceId?: string | null;
   invoiceNumber: string | null;
   createdAt: string;
   items: OrderItem[];

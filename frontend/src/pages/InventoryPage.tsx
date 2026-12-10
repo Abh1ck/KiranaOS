@@ -7,7 +7,9 @@ import { formatDate, formatDateTime, formatINR } from "@/lib/format";
 import {
   DataTable,
   DropdownSelect,
+  EmptyState,
   FilterBar,
+  LoadingSkeleton,
   PageHeader,
   StatusBadge,
   type TableColumn,
@@ -17,7 +19,17 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import type { Product } from "@/types";
 
 export function InventoryPage() {
-  const { products, movements, suppliers, addProduct, updateProduct, deleteProduct } = useStore();
+  const {
+    products,
+    movements,
+    suppliers,
+    loading,
+    error,
+    refreshAll,
+    addProduct,
+    updateProduct,
+    deleteProduct,
+  } = useStore();
   const { pushToast } = useToast();
   const [searchParams] = useSearchParams();
   const [search, setSearch] = React.useState(searchParams.get("q") ?? "");
@@ -25,6 +37,7 @@ export function InventoryPage() {
   const [lowStockOnly, setLowStockOnly] = React.useState(false);
   const [modalOpen, setModalOpen] = React.useState(false);
   const [editing, setEditing] = React.useState<Product | null>(null);
+  const [submitting, setSubmitting] = React.useState(false);
 
   const [formState, setFormState] = React.useState({
     name: "",
@@ -37,7 +50,7 @@ export function InventoryPage() {
     stockQuantity: "0",
     minStockLevel: "5",
     expiryDate: "",
-    supplierId: suppliers[0]?.id ?? "sup-1",
+    supplierId: "",
   });
 
   const categories = ["all", ...Array.from(new Set(products.map((p) => p.category)))];
@@ -66,7 +79,7 @@ export function InventoryPage() {
       stockQuantity: "",
       minStockLevel: "5",
       expiryDate: "",
-      supplierId: suppliers[0]?.id ?? "sup-1",
+      supplierId: suppliers[0]?.id ?? "",
     });
     setModalOpen(true);
   };
@@ -84,38 +97,45 @@ export function InventoryPage() {
       stockQuantity: String(p.stockQuantity),
       minStockLevel: String(p.minStockLevel),
       expiryDate: p.expiryDate ?? "",
-      supplierId: p.supplierId,
+      supplierId: p.supplierId ?? "",
     });
     setModalOpen(true);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const supplier = suppliers.find((s) => s.id === formState.supplierId);
-    const payload = {
-      name: formState.name.trim(),
-      sku: formState.sku.trim(),
-      category: formState.category,
-      unit: formState.unit,
-      purchasePrice: Math.max(0, Number(formState.purchasePrice) || 0),
-      sellingPrice: Math.max(0, Number(formState.sellingPrice) || 0),
-      taxRate: Math.max(0, Number(formState.taxRate) || 0),
-      stockQuantity: Math.max(0, Number(formState.stockQuantity) || 0),
-      minStockLevel: Math.max(0, Number(formState.minStockLevel) || 0),
-      expiryDate: formState.expiryDate || null,
-      supplierId: formState.supplierId,
-      supplierName: supplier?.name ?? "Unknown Supplier",
-      aliases: [formState.name.trim().toLowerCase()],
-    };
-
-    if (editing) {
-      updateProduct(editing.id, payload);
-      pushToast({ title: "Product updated", description: payload.name, tone: "success" });
-    } else {
-      addProduct(payload);
-      pushToast({ title: "Product added", description: payload.name, tone: "success" });
+    setSubmitting(true);
+    try {
+      const payload = {
+        name: formState.name.trim(),
+        sku: formState.sku.trim(),
+        category: formState.category,
+        unit: formState.unit,
+        purchasePrice: Math.max(0, Number(formState.purchasePrice) || 0),
+        sellingPrice: Math.max(0, Number(formState.sellingPrice) || 0),
+        taxRate: Math.max(0, Number(formState.taxRate) || 0),
+        stockQuantity: Math.max(0, Number(formState.stockQuantity) || 0),
+        minStockLevel: Math.max(0, Number(formState.minStockLevel) || 0),
+        expiryDate: formState.expiryDate || null,
+        supplierId: formState.supplierId,
+      };
+      if (editing) {
+        await updateProduct(editing.id, payload);
+        pushToast({ title: "Product updated", description: payload.name, tone: "success" });
+      } else {
+        await addProduct(payload);
+        pushToast({ title: "Product added", description: payload.name, tone: "success" });
+      }
+      setModalOpen(false);
+    } catch (err) {
+      pushToast({
+        title: "Save failed",
+        description: err instanceof Error ? err.message : "Could not save product",
+        tone: "error",
+      });
+    } finally {
+      setSubmitting(false);
     }
-    setModalOpen(false);
   };
 
   const columns: TableColumn<Product>[] = [
@@ -191,8 +211,8 @@ export function InventoryPage() {
           <button
             type="button"
             aria-label={`Delete ${p.name}`}
-            onClick={() => {
-              deleteProduct(p.id);
+            onClick={async () => {
+              await deleteProduct(p.id);
               pushToast({ title: "Product removed", description: p.name, tone: "info" });
             }}
             className="rounded-md p-1.5 text-[#78827D] hover:bg-[#F8E9E7] hover:text-[#8E3229]"
@@ -238,36 +258,50 @@ export function InventoryPage() {
         </Button>
       </FilterBar>
 
-      <DataTable
-        caption="Product inventory catalogue"
-        columns={columns}
-        rows={filtered}
-        rowKey={(p) => p.id}
-      />
+      {loading && products.length === 0 ? (
+        <LoadingSkeleton rows={6} />
+      ) : error && products.length === 0 ? (
+        <EmptyState
+          title="Unable to load inventory"
+          description={error}
+          action={<Button onClick={() => void refreshAll()}>Retry</Button>}
+        />
+      ) : (
+        <DataTable
+          caption="Product inventory catalogue"
+          columns={columns}
+          rows={filtered}
+          rowKey={(p) => p.id}
+        />
+      )}
 
       <section className="rounded-xl border border-[#E7EBE8] bg-white p-5">
         <h2 className="mb-3 text-[15px] font-medium text-[#202824]">Stock movement history</h2>
-        <ul className="divide-y divide-[#E7EBE8]">
-          {movements.slice(0, 6).map((mov) => (
-            <li key={mov.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5 text-sm">
-              <div>
-                <p className="font-medium text-[#202824]">{mov.productName}</p>
-                <p className="text-xs text-[#78827D]">
-                  {mov.note} · {mov.reference} · {formatDateTime(mov.createdAt)}
-                </p>
-              </div>
-              <div className="flex items-center gap-3 tabular-nums">
-                <StatusBadge
-                  label={`${mov.quantityDelta > 0 ? "+" : ""}${mov.quantityDelta}`}
-                  tone={mov.quantityDelta > 0 ? "success" : "warning"}
-                />
-                <span className="text-xs text-[#78827D]">
-                  {mov.stockBefore} → {mov.stockAfter}
-                </span>
-              </div>
-            </li>
-          ))}
-        </ul>
+        {movements.length === 0 ? (
+          <p className="text-xs text-[#78827D]">No stock movements recorded yet.</p>
+        ) : (
+          <ul className="divide-y divide-[#E7EBE8]">
+            {movements.slice(0, 8).map((mov) => (
+              <li key={mov.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5 text-sm">
+                <div>
+                  <p className="font-medium text-[#202824]">{mov.productName}</p>
+                  <p className="text-xs text-[#78827D]">
+                    {mov.note} · {mov.reference} · {formatDateTime(mov.createdAt)}
+                  </p>
+                </div>
+                <div className="flex items-center gap-3 tabular-nums">
+                  <StatusBadge
+                    label={`${mov.quantityDelta > 0 ? "+" : ""}${mov.quantityDelta}`}
+                    tone={mov.quantityDelta > 0 ? "success" : "warning"}
+                  />
+                  <span className="text-xs text-[#78827D]">
+                    {mov.stockBefore} → {mov.stockAfter}
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
       <Dialog open={modalOpen} onOpenChange={setModalOpen}>
@@ -328,6 +362,7 @@ export function InventoryPage() {
                   <option value="litre">litre</option>
                   <option value="kg">kg</option>
                   <option value="cup">cup</option>
+                  <option value="jar">jar</option>
                 </select>
               </div>
               <div>
@@ -394,7 +429,9 @@ export function InventoryPage() {
               <Button variant="secondary" onClick={() => setModalOpen(false)}>
                 Cancel
               </Button>
-              <Button type="submit">{editing ? "Save changes" : "Add product"}</Button>
+              <Button type="submit" disabled={submitting}>
+                {editing ? "Save changes" : "Add product"}
+              </Button>
             </div>
           </form>
         </DialogContent>

@@ -1,32 +1,63 @@
 import * as React from "react";
 import { useStore } from "@/context/StoreContext";
 import { useToast } from "@/components/ui/toast";
+import { api } from "@/lib/api";
 import { PageHeader, StatusBadge } from "@/components/shared";
 import { Button } from "@/components/ui/button";
 import type { LanguageCode } from "@/types";
-
-const MCP_SERVERS = [
-  { name: "Inventory MCP", tools: 11, transport: "stdio", status: "Ready (Phase 3)" },
-  { name: "Billing MCP", tools: 9, transport: "stdio", status: "Ready (Phase 3)" },
-  { name: "Customer MCP", tools: 9, transport: "stdio", status: "Ready (Phase 3)" },
-  { name: "Supplier MCP", tools: 9, transport: "stdio", status: "Ready (Phase 3)" },
-  { name: "Communication MCP", tools: 9, transport: "stdio", status: "Ready (Phase 3)" },
-  { name: "Analytics MCP", tools: 11, transport: "stdio", status: "Ready (Phase 3)" },
-];
 
 export function SettingsPage() {
   const { settings, updateSettings } = useStore();
   const { pushToast } = useToast();
   const [form, setForm] = React.useState(settings);
+  const [mcpServers, setMcpServers] = React.useState<
+    { name: string; tools: number; transport: string; status: string }[]
+  >([]);
 
-  const handleSave = (e: React.FormEvent) => {
+  React.useEffect(() => {
+    setForm(settings);
+  }, [settings]);
+
+  React.useEffect(() => {
+    api
+      .getMcpStatus()
+      .then((res) => setMcpServers(res.servers))
+      .catch(() => setMcpServers([]));
+  }, []);
+
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    updateSettings(form);
-    pushToast({
-      title: "Settings saved",
-      description: "Store profile and model preferences updated.",
-      tone: "success",
-    });
+    try {
+      await updateSettings(form);
+      pushToast({
+        title: "Settings saved",
+        description: "Store profile and preferences persisted in SQLite.",
+        tone: "success",
+      });
+    } catch (err) {
+      pushToast({
+        title: "Save failed",
+        description: err instanceof Error ? err.message : "Could not save settings",
+        tone: "error",
+      });
+    }
+  };
+
+  const handleBackup = async () => {
+    try {
+      const res = await api.createBackup();
+      pushToast({
+        title: res.backed_up ? "Backup created" : "Backup info",
+        description: res.backup_file ? `Saved ${res.backup_file}` : "Database backup checked.",
+        tone: "success",
+      });
+    } catch (err) {
+      pushToast({
+        title: "Backup failed",
+        description: err instanceof Error ? err.message : "Could not create backup",
+        tone: "error",
+      });
+    }
   };
 
   return (
@@ -224,7 +255,7 @@ export function SettingsPage() {
             <span className="font-mono-num text-xs text-[#78827D]">58 tools</span>
           </div>
           <ul className="divide-y divide-[#E7EBE8]">
-            {MCP_SERVERS.map((srv) => (
+            {mcpServers.map((srv) => (
               <li key={srv.name} className="flex items-center justify-between py-2.5 text-xs">
                 <div>
                   <p className="font-medium text-[#202824]">{srv.name}</p>
@@ -240,21 +271,15 @@ export function SettingsPage() {
           <div className="border-t border-[#E7EBE8] pt-4">
             <h3 className="text-xs font-medium text-[#202824]">Data backup</h3>
             <p className="mt-1 text-xs text-[#78827D]">
-              Export a local snapshot of SQLite data and invoices.
+              Create a local SQLite backup snapshot in backend storage.
             </p>
             <Button
               variant="secondary"
               size="sm"
               className="mt-3 w-full"
-              onClick={() =>
-                pushToast({
-                  title: "Backup snapshot ready",
-                  description: "SQLite backup endpoint connects in Phase 2.",
-                  tone: "info",
-                })
-              }
+              onClick={() => void handleBackup()}
             >
-              Download backup snapshot
+              Create backup snapshot
             </Button>
           </div>
         </section>

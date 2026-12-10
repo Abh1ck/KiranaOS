@@ -6,6 +6,10 @@ from sqlalchemy.orm import Session, joinedload
 from app.models import Customer, Order, OrderItem, Product
 
 
+def _aware(dt: datetime) -> datetime:
+    return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+
+
 def get_dashboard_data(db: Session, store_id: str, period: str = "weekly") -> dict:
     now = datetime.now(timezone.utc)
     if period == "daily":
@@ -228,10 +232,10 @@ def get_growth_analytics(db: Session, store_id: str) -> dict:
         ).unique().all()
     )
 
-    wk_curr = [o for o in orders_60d if o.created_at >= week_start]
-    wk_prev = [o for o in orders_60d if prev_week_start <= o.created_at < week_start]
-    mo_curr = [o for o in orders_60d if o.created_at >= month_start]
-    mo_prev = [o for o in orders_60d if prev_month_start <= o.created_at < month_start]
+    wk_curr = [o for o in orders_60d if _aware(o.created_at) >= week_start]
+    wk_prev = [o for o in orders_60d if prev_week_start <= _aware(o.created_at) < week_start]
+    mo_curr = [o for o in orders_60d if _aware(o.created_at) >= month_start]
+    mo_prev = [o for o in orders_60d if prev_month_start <= _aware(o.created_at) < month_start]
 
     wk_rev = sum(float(o.total_amount) for o in wk_curr)
     wk_prev_rev = sum(float(o.total_amount) for o in wk_prev)

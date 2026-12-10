@@ -3,7 +3,7 @@ import { Minus, Plus, Trash2, FileText, Mail } from "lucide-react";
 import { useStore } from "@/context/StoreContext";
 import { useToast } from "@/components/ui/toast";
 import { formatINR } from "@/lib/format";
-import { FilterBar, PageHeader, StatusBadge } from "@/components/shared";
+import { EmptyState, FilterBar, LoadingSkeleton, PageHeader, StatusBadge } from "@/components/shared";
 import { Button } from "@/components/ui/button";
 import type { Order, PaymentMethod, Product } from "@/types";
 
@@ -13,7 +13,7 @@ interface CartLine {
 }
 
 export function BillingPosPage() {
-  const { products, customers, createOrder } = useStore();
+  const { products, customers, createOrder, loading, error, refreshAll } = useStore();
   const { pushToast } = useToast();
   const [search, setSearch] = React.useState("");
   const [cart, setCart] = React.useState<CartLine[]>([]);
@@ -21,6 +21,7 @@ export function BillingPosPage() {
   const [discount, setDiscount] = React.useState<string>("0");
   const [paymentMethod, setPaymentMethod] = React.useState<PaymentMethod>("upi");
   const [lastOrder, setLastOrder] = React.useState<Order | null>(null);
+  const [submitting, setSubmitting] = React.useState(false);
 
   const filteredProducts = products.filter(
     (p) =>
@@ -74,45 +75,63 @@ export function BillingPosPage() {
   const discountVal = Math.min(subtotal, Math.max(0, Number(discount) || 0));
   const totalAmount = Math.max(0, Math.round((subtotal - discountVal + taxAmount) * 100) / 100);
 
-  const handleConfirmSale = () => {
-    if (cart.length === 0) return;
-    const customer = customers.find((c) => c.id === customerId);
-    const created = createOrder({
-      customerId: customer?.id ?? null,
-      customerName: customer?.name ?? "Walk-in Customer",
-      status: "completed",
-      paymentStatus: paymentMethod === "credit" ? "pending" : "paid",
-      paymentMethod,
-      source: "pos",
-      subtotal,
-      discountAmount: discountVal,
-      taxAmount: Math.round(taxAmount * 100) / 100,
-      totalAmount,
-      items: cart.map((l) => ({
-        productId: l.product.id,
-        productName: l.product.name,
-        quantity: l.quantity,
-        unit: l.product.unit,
-        unitPrice: l.product.sellingPrice,
-        taxRate: l.product.taxRate,
-        lineTotal: l.product.sellingPrice * l.quantity,
-      })),
-    });
-    setLastOrder(created);
-    setCart([]);
-    setDiscount("0");
-    pushToast({
-      title: `Sale confirmed (${created.invoiceNumber})`,
-      description: `Total ${formatINR(created.totalAmount, true)} · Stock updated`,
-      tone: "success",
-    });
+  const handleConfirmSale = async () => {
+    if (cart.length === 0 || submitting) return;
+    setSubmitting(true);
+    try {
+      const created = await createOrder({
+        customerId: customerId === "walkin" ? null : customerId,
+        items: cart.map((l) => ({ productId: l.product.id, quantity: l.quantity })),
+        discountAmount: discountVal,
+        paymentMethod,
+        source: "pos",
+      });
+      setLastOrder(created);
+      setCart([]);
+      setDiscount("0");
+      pushToast({
+        title: `Sale confirmed (${created.invoiceNumber})`,
+        description: `Total ${formatINR(created.totalAmount, true)} · Stock updated`,
+        tone: "success",
+      });
+    } catch (err) {
+      pushToast({
+        title: "Order failed",
+        description: err instanceof Error ? err.message : "Could not complete sale",
+        tone: "error",
+      });
+    } finally {
+      setSubmitting(false);
+    }
   };
+
+  if (loading && products.length === 0) {
+    return (
+      <div className="space-y-4">
+        <PageHeader title="Billing & POS" subtitle="Loading store catalogue" />
+        <LoadingSkeleton rows={6} />
+      </div>
+    );
+  }
+
+  if (error && products.length === 0) {
+    return (
+      <div className="space-y-4">
+        <PageHeader title="Billing & POS" />
+        <EmptyState
+          title="Unable to load POS catalogue"
+          description={error}
+          action={<Button onClick={() => void refreshAll()}>Retry</Button>}
+        />
+      </div>
+    );
+  }
 
   return (
     <div>
       <PageHeader
         title="Billing & POS"
-        subtitle="Fast counter billing with stock validation, taxes, and invoice generation"
+        subtitle="Fast counter billing with backend-verified totals, stock deduction, and PDF invoices"
       />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
@@ -274,8 +293,8 @@ export function BillingPosPage() {
           <div className="mt-4 space-y-2">
             <Button
               className="w-full"
-              disabled={cart.length === 0}
-              onClick={handleConfirmSale}
+              disabled={cart.length === 0 || submitting}
+              onClick={() => void handleConfirmSale()}
             >
               Confirm sale · {formatINR(totalAmount, true)}
             </Button>
@@ -287,27 +306,24 @@ export function BillingPosPage() {
                   <StatusBadge label={lastOrder.paymentStatus} tone="success" />
                 </div>
                 <div className="mt-2 flex gap-2">
+                  {lastOrder.invoiceId && (
+                    <a
+                      href={`/api/v1/invoices/${lastOrder.invoiceId}/pdf`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E7EBE8] bg-white px-3 text-xs font-medium text-[#202824] hover:bg-[#F7F8F7]"
+                    >
+                      <FileText className="h-3.5 w-3.5" strokeWidth={1.5} />
+                      PDF invoice
+                    </a>
+                  )}
                   <Button
                     size="sm"
                     variant="secondary"
                     onClick={() =>
                       pushToast({
-                        title: "PDF invoice preview",
-                        description: `ReportLab PDF generation connects in Phase 2/5 (${lastOrder.invoiceNumber}).`,
-                        tone: "info",
-                      })
-                    }
-                  >
-                    <FileText className="h-3.5 w-3.5" strokeWidth={1.5} />
-                    PDF invoice
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() =>
-                      pushToast({
-                        title: "Email invoice queued",
-                        description: "Approval & SMTP/mock delivery activates in Phase 5.",
+                        title: "Email invoice delivery",
+                        description: "Email approval & SMTP/Resend adapter connects in Phase 5.",
                         tone: "info",
                       })
                     }

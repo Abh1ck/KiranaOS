@@ -61,9 +61,11 @@ const NAV_GROUPS: NavGroup[] = [
 
 export function AppShell({
   storeName,
+  backendConnected = true,
   children,
 }: {
   storeName: string;
+  backendConnected?: boolean;
   children: React.ReactNode;
 }) {
   const [mobileOpen, setMobileOpen] = React.useState(false);
@@ -140,11 +142,18 @@ export function AppShell({
 
       <div className="rounded-xl border border-[#E7EBE8] bg-[#F7F8F7] p-3">
         <div className="flex items-center gap-2">
-          <span className="h-2 w-2 rounded-full bg-[#327A68]" aria-hidden="true" />
-          <span className="text-xs font-medium text-[#202824]">Local mode ready</span>
+          <span
+            className={`h-2 w-2 rounded-full ${backendConnected ? "bg-[#327A68]" : "bg-[#8E3229]"}`}
+            aria-hidden="true"
+          />
+          <span className="text-xs font-medium text-[#202824]">
+            {backendConnected ? "FastAPI + SQLite live" : "Backend offline"}
+          </span>
         </div>
         <p className="mt-1 text-[11px] leading-relaxed text-[#78827D]">
-          Sample dataset active. Backend & MCP connect in Phases 2–3.
+          {backendConnected
+            ? "Database persistence active. MCP servers connect in Phase 3."
+            : "Start FastAPI on port 8000 to sync live store records."}
         </p>
       </div>
     </div>

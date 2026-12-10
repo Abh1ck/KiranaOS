@@ -13,72 +13,80 @@ import { Button } from "@/components/ui/button";
 import type { CallLog, LanguageCode } from "@/types";
 
 export function VoiceCallsPage() {
-  const { customers, callLogs, addCallLog, reminders, addReminder, settings } = useStore();
+  const { customers, callLogs, initiateCall, reminders, addReminder, settings } = useStore();
   const { pushToast } = useToast();
   const [voiceLang, setVoiceLang] = React.useState<LanguageCode>("hi");
   const [transcript, setTranscript] = React.useState(
     "Bhaiya Rahul ko 2 Maggi aur ek litre doodh de do."
   );
-  const [selectedCustomerId, setSelectedCustomerId] = React.useState(customers[0]?.id ?? "");
+  const [selectedCustomerId, setSelectedCustomerId] = React.useState("");
   const [pendingCall, setPendingCall] = React.useState<boolean>(false);
-  const [activeCall, setActiveCall] = React.useState<CallLog | null>(callLogs[0] ?? null);
+  const [activeCall, setActiveCall] = React.useState<CallLog | null>(null);
   const [scheduleTime, setScheduleTime] = React.useState("2026-12-11T10:00");
+
+  React.useEffect(() => {
+    if (!selectedCustomerId && customers.length > 0) {
+      setSelectedCustomerId(customers[0].id);
+    }
+  }, [customers, selectedCustomerId]);
+
+  React.useEffect(() => {
+    if (!activeCall && callLogs.length > 0) {
+      setActiveCall(callLogs[0]);
+    }
+  }, [callLogs, activeCall]);
 
   const targetCustomer = customers.find((c) => c.id === selectedCustomerId);
   const generatedScript = targetCustomer
     ? `Namaste ${targetCustomer.name.split(" ")[0]} ji, ${settings.storeName} se bol rahe hain. Aapka ${formatINR(targetCustomer.outstandingBalance)} ka pending bill hai. Kya aap payment karna chahenge?`
     : "";
 
-  const handleConfirmCall = () => {
+  const handleConfirmCall = async () => {
     if (!targetCustomer) return;
-    if (!targetCustomer.callConsent) {
+    try {
+      const created = await initiateCall({
+        customerId: targetCustomer.id,
+        language: voiceLang,
+        script: generatedScript,
+      });
+      setActiveCall(created);
+      setPendingCall(false);
       pushToast({
-        title: "Call blocked — no consent",
-        description: `${targetCustomer.name} has opted out of reminder calls.`,
+        title: "Simulated call completed",
+        description: `Transcript saved to SQLite for ${targetCustomer.name}`,
+        tone: "success",
+      });
+    } catch (err) {
+      setPendingCall(false);
+      pushToast({
+        title: "Call blocked",
+        description: err instanceof Error ? err.message : "Could not initiate call",
         tone: "warning",
       });
-      setPendingCall(false);
-      return;
     }
-
-    const newLog: Omit<CallLog, "id"> = {
-      customerId: targetCustomer.id,
-      customerName: targetCustomer.name,
-      phoneNumber: targetCustomer.phone,
-      language: voiceLang,
-      durationSeconds: 32,
-      outcome: "simulated",
-      isSimulated: settings.telephonyProvider === "simulated",
-      consentVerified: true,
-      script: generatedScript,
-      transcript: `AI: ${generatedScript}\nCustomer: Ji, main aaj shaam tak UPI kar deta hoon.`,
-      startedAt: new Date().toISOString(),
-    };
-    addCallLog(newLog);
-    setPendingCall(false);
-    pushToast({
-      title: "Simulated call completed",
-      description: `Transcript saved for ${targetCustomer.name}`,
-      tone: "success",
-    });
   };
 
-  const handleScheduleReminder = (e: React.FormEvent) => {
+  const handleScheduleReminder = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!targetCustomer) return;
-    addReminder({
-      customerId: targetCustomer.id,
-      customerName: targetCustomer.name,
-      amount: targetCustomer.outstandingBalance,
-      channel: targetCustomer.callConsent ? "call" : "email",
-      scheduledFor: scheduleTime,
-      status: "scheduled",
-    });
-    pushToast({
-      title: "Reminder scheduled",
-      description: `Scheduled for ${targetCustomer.name}`,
-      tone: "success",
-    });
+    try {
+      await addReminder({
+        customerId: targetCustomer.id,
+        channel: targetCustomer.callConsent ? "call" : "email",
+        scheduledFor: scheduleTime,
+      });
+      pushToast({
+        title: "Reminder scheduled",
+        description: `Saved for ${targetCustomer.name}`,
+        tone: "success",
+      });
+    } catch (err) {
+      pushToast({
+        title: "Schedule failed",
+        description: err instanceof Error ? err.message : "Could not save reminder",
+        tone: "error",
+      });
+    }
   };
 
   return (
@@ -148,7 +156,7 @@ export function VoiceCallsPage() {
           <div className="rounded-lg border border-[#E7EBE8] bg-[#FAFBF9] p-3 text-xs text-[#202824]">
             <p className="font-medium">Spoken response preview</p>
             <p className="mt-1 text-[#78827D]">
-              "Rahul ke order mein 2 Maggi aur 1 litre Amul milk add kiya hai. Total ₹82."
+              Live voice synthesis connects in Phase 6. Outbound call logging below is connected to SQLite.
             </p>
           </div>
         </section>
@@ -188,7 +196,7 @@ export function VoiceCallsPage() {
             <div className="flex items-start gap-2 rounded-lg border border-[#E7C9C5] bg-[#F8E9E7] p-3 text-xs text-[#8E3229]">
               <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.5} />
               <span>
-                {targetCustomer.name} has not granted call consent. Use email instead or update consent in Customers.
+                {targetCustomer.name} has not granted call consent. Backend will reject outbound calls for this customer.
               </span>
             </div>
           )}
@@ -222,7 +230,7 @@ export function VoiceCallsPage() {
               ]}
               status="pending"
               approveLabel="Start simulated call"
-              onApprove={handleConfirmCall}
+              onApprove={() => void handleConfirmCall()}
               onReject={() => setPendingCall(false)}
             />
           )}

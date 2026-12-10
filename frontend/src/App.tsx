@@ -15,9 +15,9 @@ import { ReportsPage } from "@/pages/ReportsPage";
 import { SettingsPage } from "@/pages/SettingsPage";
 
 function AppRoutes() {
-  const { settings } = useStore();
+  const { settings, backendConnected } = useStore();
   return (
-    <AppShell storeName={settings.storeName}>
+    <AppShell storeName={settings.storeName} backendConnected={backendConnected}>
       <Routes>
         <Route path="/" element={<DashboardPage />} />
         <Route path="/assistant" element={<AssistantPage />} />

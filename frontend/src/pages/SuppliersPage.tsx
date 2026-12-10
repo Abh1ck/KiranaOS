@@ -1,29 +1,67 @@
 import * as React from "react";
 import { useStore } from "@/context/StoreContext";
 import { useToast } from "@/components/ui/toast";
+import { api } from "@/lib/api";
 import { formatDate, formatINR } from "@/lib/format";
-import { ConfirmationPanel, PageHeader, StatusBadge } from "@/components/shared";
+import {
+  ConfirmationPanel,
+  EmptyState,
+  LoadingSkeleton,
+  PageHeader,
+  StatusBadge,
+} from "@/components/shared";
+import { Button } from "@/components/ui/button";
 
 export function SuppliersPage() {
-  const { suppliers, products, purchaseOrders, approvePurchaseOrder } = useStore();
+  const { suppliers, products, purchaseOrders, approvePurchaseOrder, loading, error, refreshAll } =
+    useStore();
   const { pushToast } = useToast();
-  const [selectedSupplierId, setSelectedSupplierId] = React.useState(suppliers[0]?.id ?? "");
+  const [selectedSupplierId, setSelectedSupplierId] = React.useState("");
+  const [suggestions, setSuggestions] = React.useState<any[]>([]);
 
-  const lowStockRecommendations = products
-    .filter((p) => p.stockQuantity <= p.minStockLevel)
-    .map((p) => ({
-      product: p,
-      suggestedQty: Math.max(10, p.minStockLevel * 2 - p.stockQuantity),
-    }));
+  React.useEffect(() => {
+    if (!selectedSupplierId && suppliers.length > 0) {
+      setSelectedSupplierId(suppliers[0].id);
+    }
+  }, [suppliers, selectedSupplierId]);
+
+  React.useEffect(() => {
+    api
+      .getReorderSuggestions()
+      .then(setSuggestions)
+      .catch(() => setSuggestions([]));
+  }, [products]);
 
   const selectedSupplier = suppliers.find((s) => s.id === selectedSupplierId);
   const suppliedProducts = products.filter((p) => p.supplierId === selectedSupplierId);
+
+  if (loading && suppliers.length === 0) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Supplier Management" subtitle="Loading suppliers and purchase orders" />
+        <LoadingSkeleton rows={5} />
+      </div>
+    );
+  }
+
+  if (error && suppliers.length === 0) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Supplier Management" />
+        <EmptyState
+          title="Unable to load suppliers"
+          description={error}
+          action={<Button onClick={() => void refreshAll()}>Retry</Button>}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Supplier Management"
-        subtitle="Supplier directory, reorder recommendations, and approval-gated purchase orders"
+        subtitle="Supplier directory, velocity-based reorder recommendations, and approval-gated POs"
       />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
@@ -64,7 +102,7 @@ export function SuppliersPage() {
                 </p>
               </div>
               <span className="text-xs text-[#78827D]">
-                Last order: {formatDate(selectedSupplier.lastOrderDate)}
+                Last order: {selectedSupplier.lastOrderDate ? formatDate(selectedSupplier.lastOrderDate) : "None"}
               </span>
             </div>
 
@@ -88,23 +126,22 @@ export function SuppliersPage() {
             </div>
 
             <div>
-              <h3 className="mb-2 text-xs font-medium text-[#78827D]">Reorder recommendations</h3>
+              <h3 className="mb-2 text-xs font-medium text-[#78827D]">
+                Reorder recommendations (based on 14-day sales velocity)
+              </h3>
               <ul className="space-y-2">
-                {lowStockRecommendations.map((rec) => (
+                {suggestions.map((rec) => (
                   <li
-                    key={rec.product.id}
+                    key={rec.product_id}
                     className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E7EBE8] bg-[#F7F8F7] px-3.5 py-2.5 text-xs"
                   >
                     <div>
-                      <p className="font-medium text-[#202824]">{rec.product.name}</p>
+                      <p className="font-medium text-[#202824]">{rec.product_name}</p>
                       <p className="text-[#78827D]">
-                        Supplier: {rec.product.supplierName} · Current {rec.product.stockQuantity} {rec.product.unit}
+                        Supplier: {rec.supplier_name} · Current {rec.current_stock} {rec.unit} · Avg {rec.avg_daily_sales_14d}/day
                       </p>
                     </div>
-                    <StatusBadge
-                      label={`Suggest +${rec.suggestedQty} ${rec.product.unit}`}
-                      tone="warning"
-                    />
+                    <StatusBadge label={`Suggest +${rec.suggested_qty} ${rec.unit}`} tone="warning" />
                   </li>
                 ))}
               </ul>
@@ -125,7 +162,7 @@ export function SuppliersPage() {
                 </div>
                 <StatusBadge
                   label={po.status}
-                  tone={po.status === "sent" ? "success" : "warning"}
+                  tone={po.status === "sent" || po.status === "received" ? "success" : "warning"}
                 />
               </div>
 
@@ -143,11 +180,11 @@ export function SuppliersPage() {
                   ]}
                   status="pending"
                   approveLabel="Approve & send PO"
-                  onApprove={() => {
-                    approvePurchaseOrder(po.id);
+                  onApprove={async () => {
+                    await approvePurchaseOrder(po.id);
                     pushToast({
                       title: `${po.poNumber} approved`,
-                      description: `Sent to ${po.supplierName}`,
+                      description: `Updated status to sent for ${po.supplierName}`,
                       tone: "success",
                     });
                   }}
@@ -157,7 +194,7 @@ export function SuppliersPage() {
                 />
               ) : (
                 <p className="mt-3 text-xs text-[#78827D] tabular-nums">
-                  Total value: {formatINR(po.totalAmount)} · Dispatched
+                  Total value: {formatINR(po.totalAmount)} · Status: {po.status}
                 </p>
               )}
             </div>

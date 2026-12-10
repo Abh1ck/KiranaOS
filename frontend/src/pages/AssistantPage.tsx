@@ -167,55 +167,47 @@ export function AssistantPage() {
     simulateAssistantReply(trimmed);
   };
 
-  const handleApprove = (messageId: string) => {
-    setMessages((prev) =>
-      prev.map((m) =>
-        m.id === messageId && m.confirmation
-          ? { ...m, confirmation: { ...m.confirmation, status: "approved" } }
-          : m
-      )
-    );
+  const handleApprove = async (messageId: string) => {
     const maggi = products.find((p) => p.id === "prod-1");
     const milk = products.find((p) => p.id === "prod-2");
-    if (maggi && milk) {
-      createOrder({
+    if (!maggi || !milk) {
+      pushToast({
+        title: "Products unavailable",
+        description: "Could not locate Maggi or Amul Milk in database.",
+        tone: "error",
+      });
+      return;
+    }
+    try {
+      const created = await createOrder({
         customerId: "cust-1",
-        customerName: "Rahul Verma",
-        status: "confirmed",
-        paymentStatus: "paid",
+        items: [
+          { productId: maggi.id, quantity: 2 },
+          { productId: milk.id, quantity: 1 },
+        ],
+        discountAmount: 0,
         paymentMethod: "upi",
         source: "ai_assistant",
-        subtotal: 82,
-        discountAmount: 0,
-        taxAmount: 0,
-        totalAmount: 82,
-        items: [
-          {
-            productId: maggi.id,
-            productName: maggi.name,
-            quantity: 2,
-            unit: maggi.unit,
-            unitPrice: maggi.sellingPrice,
-            taxRate: maggi.taxRate,
-            lineTotal: 28,
-          },
-          {
-            productId: milk.id,
-            productName: milk.name,
-            quantity: 1,
-            unit: milk.unit,
-            unitPrice: milk.sellingPrice,
-            taxRate: milk.taxRate,
-            lineTotal: 54,
-          },
-        ],
+      });
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === messageId && m.confirmation
+            ? { ...m, confirmation: { ...m.confirmation, status: "approved" } }
+            : m
+        )
+      );
+      pushToast({
+        title: `Order confirmed (${created.invoiceNumber})`,
+        description: `Stock updated in SQLite for Rahul Verma (${formatINR(created.totalAmount, true)}).`,
+        tone: "success",
+      });
+    } catch (err) {
+      pushToast({
+        title: "Order failed",
+        description: err instanceof Error ? err.message : "Could not confirm order",
+        tone: "error",
       });
     }
-    pushToast({
-      title: "Order confirmed",
-      description: "Stock updated and invoice recorded for Rahul Verma (₹82).",
-      tone: "success",
-    });
   };
 
   const handleReject = (messageId: string) => {

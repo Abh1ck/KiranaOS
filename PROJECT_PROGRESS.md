@@ -1,6 +1,6 @@
 # KiranaOS — Project Progress & Master Checklist
 
-**Current Phase:** Phase 1 — Design & Frontend Foundation (Complete — Ready for Phase 2)  
+**Current Phase:** Phase 2 — Backend & Database (Complete — Ready for Phase 3)  
 **Last Updated:** 2026-12-10  
 **Target Environment:** Windows 11 Home (Intel Core Ultra 7 155H, Intel Arc iGPU, 16 GB RAM, 512 GB NVMe SSD)
 
@@ -12,7 +12,7 @@
 |---|---|---|---|
 | 0 | Inspect & Plan | Completed | Environment audit, Unslop review, architecture, DB schema, MCP plan, docs |
 | 1 | Design & Frontend Foundation | Completed | Design system, app shell, all 11 modules with realistic sample data, Unslop audit |
-| 2 | Backend & Database | Pending | FastAPI, SQLite/SQLAlchemy, Alembic, 22 tables, seed data, CRUD APIs, FE wiring |
+| 2 | Backend & Database | Completed | FastAPI, SQLite/SQLAlchemy, Alembic, 22 tables, 60-day seed data, CRUD APIs, FE wiring |
 | 3 | MCP Implementation | Pending | 6 official MCP SDK servers (58 tools), standalone tool tests, MCP client pool |
 | 4 | AI Integration | Pending | Ollama + Qwen3.5 4B, central orchestrator, language detection, approvals, chat persistence |
 | 5 | Business Workflows | Pending | End-to-end order, billing, PDF invoice, payments, email/reminder, supplier PO flows |
@@ -59,13 +59,13 @@
 - [x] Verify desktop (1440px), tablet responsiveness, `tsc -b && vite build`, and Vitest (`3/3` passing)
 
 ### Phase 2 — Backend and Database
-- [ ] Create Python 3.13 virtual environment (`.venv`) and `backend/requirements.txt`
-- [ ] Configure FastAPI app, settings (`pydantic-settings`), structured logging, CORS
-- [ ] Implement SQLAlchemy 2.0 models for all 22 tables + constraints + indexes
-- [ ] Initialize Alembic and generate initial migration
-- [ ] Build deterministic realistic seed script (store, owner, categories, 35+ kirana products, customers including Rahul, suppliers, 60+ days historical orders/sales for analytics, pending bills, sample call/comm logs)
-- [ ] Implement CRUD REST APIs + error handling + audit logging
-- [ ] Connect frontend pages to real FastAPI endpoints and verify persistence across restarts
+- [x] Create Python 3.13 virtual environment (`.venv`) and `backend/requirements.txt`
+- [x] Configure FastAPI app, settings (`pydantic-settings`), structured logging, CORS, consistent error handlers
+- [x] Implement SQLAlchemy 2.0 models for all 22 tables + constraints + indexes
+- [x] Initialize Alembic and generate initial migration (`9c09ba5746b6_initial_schema.py`)
+- [x] Build deterministic realistic 60-day seed script (16 products, 6 customers including Rahul with exact ₹450 balance, 4 suppliers, 144 orders/invoices, consistent stock movements)
+- [x] Implement modular CRUD, billing/PDF, supplier, analytics, voice/calls, and settings REST APIs + audit logging
+- [x] Connect frontend pages to real FastAPI endpoints (`src/lib/api.ts`) and verify persistence across restarts (`12/12` Pytest, `4/4` Vitest)
 
 ### Phase 3 — MCP Implementation
 - [ ] Build 6 standalone MCP servers using official `mcp` Python SDK (`FastMCP` / `Server`):
