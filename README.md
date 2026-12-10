@@ -1,176 +1,171 @@
 # 🏪 KiranaOS
 ### Your Entire Shop. One Intelligent Assistant.
 
-**KiranaOS** is an AI-powered, MCP-driven retail management platform designed for India's neighbourhood kirana stores. It brings inventory, billing, customers, suppliers, orders, and business operations into one unified system, with a foundation for natural-language, agentic AI workflows.
+KiranaOS is an AI-powered, MCP-driven retail management platform designed for neighbourhood kirana stores. It brings everyday store operations—including inventory, billing, customers, suppliers, communication, and business insights—into one unified workspace.
 
-Instead of making shop owners navigate multiple screens for everyday tasks, KiranaOS is designed to let them manage operations through a unified dashboard and, as the AI orchestration layer is completed, interact with their business using natural language.
+The project combines a modern React frontend, a FastAPI backend, database-backed business logic, and modular Model Context Protocol (MCP) servers. Its goal is to make retail operations easier to manage while keeping important actions structured, verifiable, and approval-controlled.
+
+> **Project status:** Active development. Some integrations and agentic workflows are still in progress. The screenshots below show the current application interface; simulated integrations are labelled accordingly.
+
+---
+
+## 📸 Application Preview
+
+### Store Dashboard
+The store overview brings key operational metrics into one place, including revenue, orders, estimated gross profit, outstanding payments, revenue trends, and low-stock alerts.
+
+![KiranaOS Store Dashboard](assets/screenshots/01-dashboard.png)
+
+### AI Assistant
+The assistant interface is designed for multilingual operational requests. The example below shows a proposed customer order with a review and approval step before execution.
+
+![KiranaOS AI Assistant](assets/screenshots/02-ai-assistant.png)
+
+### Voice & Calls
+The communication workspace includes voice capture, speech transcription, payment-reminder preparation, call history, transcripts, and scheduled reminders. The screenshot shows **simulated mode**; real outbound calling requires a configured telephony provider.
+
+![KiranaOS Voice and Calls](assets/screenshots/03-voice-calls.png)
+
+### Growth Insights
+The insights workspace presents historical sales comparisons, revenue and profit estimates, repeat-customer metrics, inventory valuation, and demand estimates. Forecasts are estimates, not guaranteed outcomes.
+
+![KiranaOS Growth Insights](assets/screenshots/04-growth-insights.png)
 
 ---
 
 ## 🚀 The Problem
 
-Millions of neighbourhood retail stores still depend on manual registers, spreadsheets, disconnected applications, and repetitive administrative work.
+Neighbourhood retailers often manage day-to-day operations using paper registers, spreadsheets, or disconnected applications. This can make it difficult to:
 
-This creates everyday challenges:
+- Track stock levels, expiry dates, and low-stock products.
+- Create bills and follow payment status.
+- Maintain customer purchase history and credit balances.
+- Coordinate supplier information and purchase orders.
+- Follow up with customers while respecting consent.
+- Understand sales patterns and plan inventory.
 
-- **Inventory:** Tracking stock, expiry dates, and low-stock products manually.
-- **Billing:** Calculating bills, GST, discounts, and outstanding payments.
-- **Customer Management:** Remembering purchase history, preferences, and credit balances.
-- **Supplier Management:** Identifying reorder requirements and managing purchase orders.
-- **Communication:** Following up on payments and communicating with customers.
-- **Business Intelligence:** Understanding sales trends and making informed stock decisions.
+KiranaOS aims to bring these workflows together in a single system.
 
-KiranaOS aims to bring these operations together in one intelligent, extensible platform.
+## 💡 Core Capabilities
 
-## 💡 The Solution
+### Inventory Management
+- Product and stock management.
+- Product search and stock visibility.
+- Low-stock and expiry monitoring.
+- Stock movement and inventory summaries.
 
-KiranaOS combines a modern retail management dashboard, a modular FastAPI backend, a relational database, and dedicated Model Context Protocol (MCP) servers.
+### Billing & Point of Sale
+- Order and bill management.
+- Backend-calculated totals.
+- Invoice generation.
+- Payment tracking across supported payment methods.
+- Outstanding balance visibility.
 
-Its core architectural principle:
+### Customer Management
+- Customer profiles and search.
+- Order history.
+- Customer preferences.
+- Outstanding balance tracking.
+- Communication consent preferences.
 
-> AI should be an execution layer, not just a chatbot.
+### Supplier Management
+- Supplier records.
+- Supplier-product relationships.
+- Reorder suggestions.
+- Purchase order workflows and status tracking.
 
-Business operations are exposed through structured MCP tools. These tools use validated inputs, trusted store context, shared business logic, and database-backed operations.
+### Communication Management
+- Multilingual voice capture and text fallback.
+- Payment-reminder preparation.
+- Communication history and transcripts.
+- Consent checks and merchant approval workflows.
+- Simulated communication adapter for development.
 
-Sensitive actions are designed around explicit merchant approval and customer consent rather than allowing an AI model to execute everything autonomously.
-
-## ✨ Key Features
-
-### 1. Inventory Management
-- Search and manage products.
-- Track available stock and stock movements.
-- Identify low-stock products.
-- Monitor product expiry dates.
-- Find alternative products.
-- View inventory summaries and stock valuation.
-
-### 2. Billing & Point of Sale
-- Calculate bills using backend-authoritative pricing.
-- Create and manage customer orders.
-- Generate PDF invoices.
-- Track cash, UPI, and credit payments.
-- Maintain payment histories.
-- Monitor outstanding bills.
-- Support controlled order status transitions.
-
-### 3. Customer Management
-- Create and update customer profiles.
-- Search customers.
-- Access previous order histories.
-- Maintain customer preferences.
-- Identify frequently purchased products.
-- Track outstanding customer balances.
-- Maintain communication and call consent preferences.
-
-### 4. Supplier Management
-- Maintain supplier information.
-- View supplier-product relationships.
-- Generate stock-based reorder suggestions.
-- Create purchase orders.
-- Track purchase order status.
-- Draft supplier reorder messages.
-
-### 5. Communication Management
-- Structured communication tools through MCP.
-- Customer communication and consent checks.
-- Approval-gated outbound communication workflows.
-- Short-lived database sessions.
-- Simulated communication support.
-
-**Important:** Real outbound calls require a configured telephony provider. The system does not claim to place real calls without an actual adapter.
-
-### 6. Analytics & Business Intelligence
-Planned MCP capabilities include sales analysis, operational insights, and business intelligence.
+### Growth Insights
+- Historical sales comparisons.
+- Revenue and profit estimates.
+- Repeat-customer metrics.
+- Inventory valuation.
+- Clearly labelled demand estimates.
 
 ---
 
-## 🧠 Model Context Protocol (MCP) Architecture
+## 🧠 Model Context Protocol (MCP)
 
-KiranaOS uses the official Python MCP SDK to expose business capabilities as independent tools.
+KiranaOS uses the Model Context Protocol to expose business operations as structured tools. This allows an MCP-compatible client or agent to discover and invoke capabilities through defined schemas rather than relying on unstructured database access.
 
-The architecture is divided into six dedicated MCP servers:
+### MCP server plan
 
-| MCP Server | Tools | Responsibility |
+| MCP server | Planned tools | Responsibility |
 |---|---:|---|
-| Inventory | 11 | Products, stock, expiry |
-| Billing | 9 | Orders, invoices, payments |
-| Customer | 9 | Profiles, history, preferences |
-| Supplier | 9 | Suppliers, purchase orders |
-| Communication | 9 | Customer communication workflows |
+| Inventory | 11 | Products, stock, and expiry |
+| Billing | 9 | Orders, invoices, and payments |
+| Customer | 9 | Customer profiles and history |
+| Supplier | 9 | Suppliers and purchase orders |
+| Communication | 9 | Consent-aware communication workflows |
 | Analytics | 11 | Business intelligence |
 
-**Total planned architecture: 58 MCP tools across 6 servers.**
+**Planned total: 58 tools across 6 MCP servers.**
 
-The first five servers have been implemented, representing 47 of the 58 planned tools. Analytics MCP and the central MCP client/orchestration integration remain in development.
+Based on the latest development progress, the Inventory, Billing, Customer, Supplier, and Communication servers account for **47 implemented tools**. Analytics MCP and the remaining integration work are still in development. Update this status as implementation progresses.
 
-### How MCP Works in KiranaOS
+### How a tool call is handled
 
-1. A business operation is exposed through a dedicated MCP server.
-2. The backend establishes communication through MCP over standard input/output (stdio).
-3. MCP clients discover available tools and their schemas.
-4. Tool inputs are validated before execution.
-5. The trusted store context is resolved server-side.
-6. Shared business services execute the operation.
-7. Database changes and audit records are handled by the backend.
-8. Structured results are returned to the calling application.
-
-This modular approach makes it possible to add new business capabilities without coupling every operation to a single application component.
+1. An MCP client discovers an available tool and its input schema.
+2. The caller submits structured arguments.
+3. Inputs are validated.
+4. Store context is resolved by the backend.
+5. Shared business logic performs the operation.
+6. Database changes are handled through controlled sessions and transactions.
+7. A structured result or error is returned to the caller.
 
 ---
 
-## 🏗️ System Architecture
+## 🏗️ Architecture
 
 ```text
-                 KIRANAOS PLATFORM
-                         |
-              React + Vite + TypeScript
-                         |
-                  FastAPI Backend
-                         |
-          +--------------+--------------+
-          |              |              |
-       REST APIs     WebSockets     Business Logic
-          |              |              |
-          +--------------+--------------+
-                         |
-                 MCP Client Layer
-                  (Integration)
-                         |
-             Official MCP Python SDK
-                         |
-       +---------+---------+---------+
-       |         |         |         |
-    Inventory  Billing  Customer  Supplier
-       |         |         |         |
-       +---------+---------+---------+
-                         |
-               Communication MCP
-                         |
-              Analytics MCP
-             (In development)
-                         |
-                 SQLAlchemy ORM
-                         |
-               SQLite / PostgreSQL
+                 KIRANAOS
+                    |
+          React + Vite Frontend
+                    |
+              FastAPI Backend
+                    |
+       +------------+-------------+
+       |            |             |
+     REST API   Business Logic  WebSocket
+       |            |
+       +------------+-------------+
+                    |
+             MCP Integration
+                    |
+           Official Python MCP SDK
+                    |
+       +------------+-------------+
+       |            |             |
+   Inventory     Billing       Customer
+       |            |             |
+   Supplier   Communication   Analytics*
+                    |
+             SQLAlchemy ORM
+                    |
+            SQLite / PostgreSQL
+
+       * Analytics MCP is in development.
 ```
 
-**AI orchestration is a separate development milestone:** the planned local Ollama-based agent will interpret natural-language requests, select appropriate MCP tools, handle clarification, and enforce confirmation workflows.
+The AI assistant and agent orchestration layer are being developed alongside the MCP integration. The UI may display model and phase information; do not assume every planned orchestration workflow is production-ready.
 
 ---
 
-## 🛡️ Security & Reliability
+## 🛡️ Safety & Reliability
 
-Safety is an important architectural requirement in KiranaOS.
-
-- **Store Isolation:** MCP tools resolve trusted store context on the server instead of accepting arbitrary store identifiers from tool callers.
-- **Input Validation:** Structured tool inputs are validated before business operations.
-- **Approval Gates:** Sensitive actions require merchant approval.
-- **Customer Consent:** Communication workflows check the relevant consent settings.
-- **Deterministic Billing:** Financial calculations are performed by backend business logic, not generated by an LLM.
-- **Inventory Integrity:** Stock changes are handled through controlled database transactions.
-- **Auditability:** Important business operations are recorded.
-- **Error Handling:** MCP tools return structured errors without exposing internal stack traces or secrets.
-- **Session Management:** MCP operations use controlled database session lifecycles.
+- **Trusted store context:** Store identity is resolved server-side rather than trusting arbitrary caller-supplied tenant identifiers.
+- **Input validation:** Tool arguments are validated before business operations.
+- **Approval gates:** Sensitive operations can require explicit merchant approval.
+- **Customer consent:** Communication workflows check consent before proceeding.
+- **Backend-authoritative calculations:** Billing totals are calculated by backend business logic.
+- **Controlled database access:** Database sessions and transactions are managed by the backend.
+- **Simulated integrations:** External communication is clearly identified as simulated when no real provider is configured.
 
 ---
 
@@ -179,70 +174,51 @@ Safety is an important architectural requirement in KiranaOS.
 | Layer | Technologies |
 |---|---|
 | Frontend | React, TypeScript, Vite |
-| Backend | Python 3.13, FastAPI |
-| AI Integration | Ollama / Qwen3.5 4B (planned orchestration) |
-| Agent Communication | Model Context Protocol (MCP) |
-| MCP SDK | Official Python MCP SDK |
-| Database | SQLite, PostgreSQL-compatible |
-| ORM | SQLAlchemy 2.0 |
-| Migrations | Alembic |
+| Backend | Python, FastAPI |
+| MCP | Official Python MCP SDK |
+| Database | SQLite; PostgreSQL-compatible configuration |
+| ORM | SQLAlchemy |
 | Validation | Pydantic |
-| PDF Generation | ReportLab |
-| Backend Testing | Pytest |
-| Frontend Testing | Vitest, React Testing Library |
+| Migrations | Alembic |
+| Testing | Pytest, Vitest, React Testing Library |
+| AI integration | Ollama / Qwen model integration (development status applies) |
+| PDF generation | ReportLab |
 
 ---
 
-## 📂 Project Structure
+## 📂 Repository Structure
 
 ```text
 KiranaOS/
-│
 ├── backend/
 │   ├── app/
 │   │   ├── api/
-│   │   │   └── v1/
 │   │   ├── models/
 │   │   ├── schemas/
 │   │   ├── services/
 │   │   ├── adapters/
 │   │   ├── mcp_servers/
-│   │   │   ├── common.py
-│   │   │   ├── inventory_server.py
-│   │   │   ├── billing_server.py
-│   │   │   ├── customer_server.py
-│   │   │   ├── supplier_server.py
-│   │   │   ├── communication_server.py
-│   │   │   └── analytics_server.py
 │   │   ├── mcp_client/
 │   │   ├── ai/
-│   │   ├── database.py
 │   │   └── main.py
-│   │
 │   ├── tests/
 │   ├── requirements.txt
 │   └── alembic/
-│
 ├── frontend/
-│   ├── src/
-│   │   ├── components/
-│   │   ├── pages/
-│   │   ├── lib/
-│   │   └── test/
-│   ├── package.json
-│   └── vite.config.ts
-│
+│   └── src/
+├── assets/
+│   └── screenshots/
 ├── .env.example
 ├── ARCHITECTURE.md
-├── API_DOCUMENTATION.md
-├── DATABASE_SCHEMA.md
+├── CURRENT_STATE.md
 ├── MCP_TOOLS.md
 ├── PROJECT_PROGRESS.md
-├── CURRENT_STATE.md
 ├── SETUP.md
 ├── TESTING.md
 └── README.md
 ```
+
+*This is a high-level view; exact filenames may vary as the project evolves.*
 
 ---
 
@@ -250,212 +226,126 @@ KiranaOS/
 
 ### Prerequisites
 
-Install the following:
+- Python 3.13 (or the version specified by the project configuration).
+- Node.js and npm.
+- Git.
 
-- Python 3.13
-- Node.js and npm
-- Git
-
-### 1. Clone the Repository
+### 1. Clone the repository
 
 ```bash
 git clone https://github.com/Abh1ck/KiranaOS.git
-
 cd KiranaOS
 ```
 
-### 2. Backend Setup
-
-Open PowerShell:
+### 2. Configure the backend
 
 ```powershell
 cd backend
-
-# Create virtual environment
 py -3.13 -m venv .venv
-
-# Activate environment
 .\.venv\Scripts\Activate.ps1
-
-# Install dependencies
 pip install -r requirements.txt
-
-# Configure environment
 Copy-Item ..\.env.example .env
+```
 
-# Apply database migrations
+Configure the required values in `.env` according to `.env.example` and `SETUP.md`.
+
+### 3. Initialize the database
+
+Run the migration and seed commands documented by the current backend setup. For example, if the corresponding Alembic configuration and seed module are present:
+
+```powershell
 alembic upgrade head
-
-# Seed sample kirana store data
 python -m app.seed
+```
 
-# Start backend
+### 4. Start the backend
+
+```powershell
 uvicorn app.main:app --reload --port 8000
 ```
 
-Backend API:
+API base URL: `http://localhost:8000`  
+Interactive API documentation: `http://localhost:8000/docs`
 
-`http://localhost:8000`
-
-API documentation:
-
-`http://localhost:8000/docs`
-
-### 3. Frontend Setup
+### 5. Start the frontend
 
 Open another terminal:
 
 ```powershell
 cd frontend
-
-# Install dependencies
 npm install
-
-# Start development server
 npm run dev
 ```
 
-Frontend:
+Vite commonly serves the development app at `http://localhost:5173`; use the URL printed by the command if it differs.
 
-`http://localhost:5173`
-
-### 4. Environment Configuration
-
-Configure your environment using the provided `.env.example`.
-
-The project supports local SQLite development and a PostgreSQL-compatible database configuration.
-
-External communication integrations are designed to support mock or simulated modes for safe local development.
-
-For complete environment variables and configuration instructions, see [SETUP.md](SETUP.md).
+For exact environment variables, database setup, and platform-specific instructions, refer to `SETUP.md`.
 
 ---
 
 ## 🧪 Testing
 
-KiranaOS uses separate testing layers to validate application functionality.
-
 ### Backend
 
 ```powershell
 cd backend
-
-.\.venv\Scripts\python.exe -m pytest
+python -m pytest
 ```
 
 ### Frontend
 
 ```powershell
 cd frontend
-
 npm test
 ```
 
-### What is tested?
-
-- Backend API functionality.
-- Database constraints and store isolation.
-- Billing calculations and inventory transactions.
-- MCP protocol communication.
-- MCP tool discovery and execution.
-- Structured error handling.
-- Frontend rendering and interactions.
-- Approval and confirmation UI states.
-
-See [TESTING.md](TESTING.md) for the detailed testing strategy.
+Use the scripts defined in each package/configuration file if the command names differ. See `TESTING.md` for project-specific test instructions.
 
 ---
 
-## 📊 Development Progress
+## 🗺️ Roadmap
 
-KiranaOS is actively being developed in phases.
-
-| Component | Status |
-|---|---|
-| React frontend | Implemented |
-| FastAPI backend | Implemented |
-| Database models and migrations | Implemented |
-| Inventory MCP — 11 tools | Implemented |
-| Billing MCP — 9 tools | Implemented |
-| Customer MCP — 9 tools | Implemented |
-| Supplier MCP — 9 tools | Implemented |
-| Communication MCP — 9 tools | Implemented |
-| Analytics MCP — 11 tools | In development |
-| Central MCP client manager | In development |
-| Local AI orchestrator | Planned |
-| Natural-language agent workflows | Planned |
-
-**Current MCP implementation: 47 / 58 tools.**
-
-The repository's progress documents are being updated alongside development. The implementation status above reflects the latest development progress, not a claim that all planned functionality is production-ready.
-
----
-
-## 🔮 Roadmap
-
-- [x] Modular React frontend.
-- [x] FastAPI backend and database integration.
+- [x] React frontend and core workspace screens.
+- [x] FastAPI backend foundation.
+- [x] Database-backed business operations.
 - [x] Inventory MCP server.
 - [x] Billing MCP server.
 - [x] Customer MCP server.
 - [x] Supplier MCP server.
 - [x] Communication MCP server.
 - [ ] Analytics MCP server.
-- [ ] Central MCP client manager.
-- [ ] Local AI orchestration with Ollama.
-- [ ] Multilingual natural-language interaction.
-- [ ] End-to-end agentic workflows.
-- [ ] Complete real-world integration testing.
+- [ ] Complete central MCP client integration.
+- [ ] Complete end-to-end agent orchestration.
+- [ ] Real telephony provider integration.
+- [ ] Broader end-to-end and production-readiness testing.
 
 ---
 
-## 🎯 Vision
+## 🤝 Contributing
 
-The long-term vision of KiranaOS is to make advanced business technology accessible to neighbourhood retailers.
+Contributions, bug reports, and suggestions are welcome.
 
-Imagine a shop owner asking:
-
-- "How much stock is left?"
-- "Which products are running low?"
-- "Show me Rahul's last order."
-- "Create a bill for these products."
-- "Which customers have pending payments?"
-- "Prepare a reorder for my supplier."
-- "How were my sales this month?"
-
-The goal is to transform these everyday business requests into understandable, verifiable, and controlled workflows.
-
-**KiranaOS aims to make running a neighbourhood store simpler, smarter, and more connected.**
+1. Fork the repository.
+2. Create a feature branch.
+3. Make your changes.
+4. Run the relevant tests.
+5. Open a pull request with a clear description.
 
 ---
 
 ## 👨‍💻 Developer
 
-**Abhishek Kumar**
-
-Computer Science & Engineering | AI, Software Development & Agentic Systems
+**Abhishek Kumar**  
+Computer Science & Engineering
 
 - GitHub: [@Abh1ck](https://github.com/Abh1ck)
-- Project: [KiranaOS](https://github.com/Abh1ck/KiranaOS)
-
----
-
-## 🤝 Contributions
-
-Contributions, suggestions, and discussions are welcome.
-
-If you would like to contribute:
-
-1. Fork the repository.
-2. Create a feature branch.
-3. Implement and test your changes.
-4. Submit a pull request with a clear description.
+- Repository: [KiranaOS](https://github.com/Abh1ck/KiranaOS)
 
 ---
 
 ## 📄 License
 
-No open-source license has been specified yet. All rights are reserved by the repository owner unless a license is added.
+No license has been specified in this repository yet. Unless a license is added, the project should be treated as proprietary and reuse is not automatically permitted.
 
 ---
 
@@ -463,6 +353,6 @@ No open-source license has been specified yet. All rights are reserved by the re
 
 **KiranaOS — Your Entire Shop. One Intelligent Assistant.**
 
-*Building the next generation of intelligent retail operations.*
+*Making neighbourhood retail operations simpler, smarter, and more connected.*
 
 </p>
