@@ -1,6 +1,6 @@
 # KiranaOS — MCP Servers & Tool Specifications
 
-All 6 MCP servers are implemented using the **official MCP Python SDK** (`mcp`) and communicate over `stdio` with the FastAPI `MCPClientManager`. Every tool validates inputs with Pydantic/type schemas, enforces `store_id` isolation, and delegates to atomic database services.
+The six specified MCP servers use the **official MCP Python SDK** (`mcp`) and communicate over `stdio` with the FastAPI `MCPClientManager`. Inventory, Billing, Customer, and Supplier servers are implemented; Communication and Analytics remain. Each tool validates inputs with Pydantic/type schemas, enforces `store_id` isolation, and delegates to database services.
 
 **Total MCP Servers:** 6  
 **Total MCP Tools:** 58

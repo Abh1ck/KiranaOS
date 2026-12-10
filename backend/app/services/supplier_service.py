@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+import uuid
 from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
@@ -13,12 +14,13 @@ from app.models import (
     PurchaseOrderItem,
     Supplier,
     SupplierProduct,
+    Store,
 )
-from app.schemas.domain import PurchaseOrderCreate, SupplierCreate
+from app.schemas.domain import PurchaseOrderCreate, PurchaseOrderItemIn, SupplierCreate
 from app.services.inventory_service import apply_stock_delta
 
 
-def list_suppliers(db: Session, store_id: str) -> list[dict]:
+def list_suppliers(db: Session, store_id: str, query: str | None = None) -> list[dict]:
     suppliers = list(
         db.scalars(
             select(Supplier)
@@ -45,6 +47,16 @@ def list_suppliers(db: Session, store_id: str) -> list[dict]:
                 "last_order_date": last_po,
             }
         )
+    normalized_query = query.strip().casefold() if query else ""
+    if normalized_query:
+        results = [
+            supplier
+            for supplier in results
+            if any(
+                normalized_query in (supplier[field] or "").casefold()
+                for field in ("name", "contact_person", "phone", "email")
+            )
+        ]
     return results
 
 
@@ -75,7 +87,85 @@ def create_supplier(db: Session, store_id: str, payload: SupplierCreate) -> dict
     }
 
 
-def get_reorder_suggestions(db: Session, store_id: str) -> list[dict]:
+def update_supplier(
+    db: Session,
+    store_id: str,
+    supplier_id: str,
+    updates: dict[str, str | int],
+) -> dict:
+    supplier = db.scalar(
+        select(Supplier).where(Supplier.id == supplier_id, Supplier.store_id == store_id)
+    )
+    if not supplier:
+        raise HTTPException(status_code=404, detail="Supplier not found")
+
+    for field, value in updates.items():
+        setattr(supplier, field, value.strip() if isinstance(value, str) else value)
+
+    db.add(
+        AuditLog(
+            store_id=store_id,
+            actor_type="merchant",
+            action="supplier.updated",
+            entity_type="supplier",
+            entity_id=supplier.id,
+            details_json={"updated_fields": sorted(updates)},
+        )
+    )
+    db.commit()
+    return next(
+        entry for entry in list_suppliers(db, store_id) if entry["id"] == supplier.id
+    )
+
+
+def get_supplier_products(db: Session, store_id: str, supplier_id: str) -> dict:
+    supplier = db.scalar(
+        select(Supplier).where(Supplier.id == supplier_id, Supplier.store_id == store_id)
+    )
+    if not supplier:
+        raise HTTPException(status_code=404, detail="Supplier not found")
+
+    products = list(
+        db.scalars(
+            select(SupplierProduct)
+            .options(joinedload(SupplierProduct.product))
+            .join(Product, Product.id == SupplierProduct.product_id)
+            .where(
+                SupplierProduct.store_id == store_id,
+                SupplierProduct.supplier_id == supplier.id,
+                Product.store_id == store_id,
+            )
+            .order_by(Product.name.asc())
+        )
+        .unique()
+        .all()
+    )
+    return {
+        "supplier_id": supplier.id,
+        "supplier_name": supplier.name,
+        "products": [
+            {
+                "product_id": entry.product_id,
+                "product_name": entry.product.name,
+                "supplier_sku": entry.supplier_sku,
+                "unit": entry.product.unit,
+                "unit_cost": entry.unit_cost,
+                "min_order_qty": entry.min_order_qty,
+                "stock_quantity": entry.product.stock_quantity,
+            }
+            for entry in products
+        ],
+    }
+
+
+def get_reorder_suggestions(
+    db: Session, store_id: str, product_id: str | None = None
+) -> list[dict]:
+    if product_id and not db.scalar(
+        select(Product.id).where(Product.id == product_id, Product.store_id == store_id)
+    ):
+        raise HTTPException(status_code=404, detail="Product not found")
+
     low_products = list(
         db.scalars(
             select(Product)
@@ -84,6 +174,7 @@ def get_reorder_suggestions(db: Session, store_id: str) -> list[dict]:
                 Product.store_id == store_id,
                 Product.is_active.is_(True),
                 Product.stock_quantity <= Product.min_stock_level,
+                *([Product.id == product_id] if product_id else []),
             )
             .order_by(Product.stock_quantity.asc())
         ).all()
@@ -98,6 +189,7 @@ def get_reorder_suggestions(db: Session, store_id: str) -> list[dict]:
                 Order.store_id == store_id,
                 Order.status != "cancelled",
                 Order.created_at >= since,
+                OrderItem.store_id == store_id,
                 OrderItem.product_id == p.id,
             )
         ) or Decimal("0")
@@ -122,7 +214,25 @@ def get_reorder_suggestions(db: Session, store_id: str) -> list[dict]:
     return suggestions
 
 
-def list_purchase_orders(db: Session, store_id: str) -> list[dict]:
+def list_purchase_orders(
+    db: Session,
+    store_id: str,
+    supplier_id: str | None = None,
+    status: str | None = None,
+) -> list[dict]:
+    if supplier_id and not db.scalar(
+        select(Supplier.id).where(
+            Supplier.id == supplier_id, Supplier.store_id == store_id
+        )
+    ):
+        raise HTTPException(status_code=404, detail="Supplier not found")
+
+    filters = [PurchaseOrder.store_id == store_id]
+    if supplier_id:
+        filters.append(PurchaseOrder.supplier_id == supplier_id)
+    if status:
+        filters.append(PurchaseOrder.status == status)
+
     pos = list(
         db.scalars(
             select(PurchaseOrder)
@@ -130,7 +240,7 @@ def list_purchase_orders(db: Session, store_id: str) -> list[dict]:
                 joinedload(PurchaseOrder.supplier),
                 joinedload(PurchaseOrder.items).joinedload(PurchaseOrderItem.product),
             )
-            .where(PurchaseOrder.store_id == store_id)
+            .where(*filters)
             .order_by(PurchaseOrder.created_at.desc())
         ).unique().all()
     )
@@ -167,8 +277,7 @@ def create_purchase_order(db: Session, store_id: str, payload: PurchaseOrderCrea
         raise HTTPException(status_code=404, detail="Supplier not found")
 
     now = datetime.now(timezone.utc)
-    count = db.scalar(select(func.count()).select_from(PurchaseOrder)) or 0
-    po_number = f"PO-{now.strftime('%Y')}-{count + 1:04d}"
+    po_number = f"PO-{now.strftime('%Y')}-{uuid.uuid4().hex.upper()}"
 
     po = PurchaseOrder(
         store_id=store_id,
@@ -191,6 +300,7 @@ def create_purchase_order(db: Session, store_id: str, payload: PurchaseOrderCrea
             raise HTTPException(status_code=404, detail=f"Product '{line.product_id}' not found")
         sp = db.scalar(
             select(SupplierProduct).where(
+                SupplierProduct.store_id == store_id,
                 SupplierProduct.supplier_id == supplier.id,
                 SupplierProduct.product_id == prod.id,
             )
@@ -213,14 +323,79 @@ def create_purchase_order(db: Session, store_id: str, payload: PurchaseOrderCrea
 
     po.total_amount = total
     if not po.draft_message:
+        store = db.scalar(select(Store).where(Store.id == store_id))
+        if not store:
+            raise HTTPException(status_code=404, detail="Store not found")
         contact = supplier.contact_person or supplier.name
         po.draft_message = (
-            f"Namaste {contact} ji, Sharma General Store se bol rahe hain. "
+            f"Namaste {contact} ji, {store.name} se bol rahe hain. "
             f"Kripya yeh order bhej dijiye: {', '.join(item_descriptions)}."
         )
 
     db.commit()
-    return [x for x in list_purchase_orders(db, store_id) if x["id"] == po.id][0]
+    return next(x for x in list_purchase_orders(db, store_id) if x["id"] == po.id)
+
+
+def draft_reorder_message(
+    db: Session,
+    store_id: str,
+    supplier_id: str,
+    items: list[PurchaseOrderItemIn],
+) -> dict:
+    supplier = db.scalar(
+        select(Supplier).where(Supplier.id == supplier_id, Supplier.store_id == store_id)
+    )
+    if not supplier:
+        raise HTTPException(status_code=404, detail="Supplier not found")
+    store = db.scalar(select(Store).where(Store.id == store_id))
+    if not store:
+        raise HTTPException(status_code=404, detail="Store not found")
+
+    descriptions = []
+    item_results = []
+    for item in items:
+        product = db.scalar(
+            select(Product).where(
+                Product.id == item.product_id,
+                Product.store_id == store_id,
+            )
+        )
+        if not product:
+            raise HTTPException(
+                status_code=404, detail=f"Product '{item.product_id}' not found"
+            )
+        quantity = Decimal(str(item.quantity))
+        quantity_text = str(int(quantity)) if quantity == quantity.to_integral_value() else str(quantity)
+        descriptions.append(f"{quantity_text} {product.unit} {product.name}")
+        item_results.append(
+            {
+                "product_id": product.id,
+                "product_name": product.name,
+                "quantity": quantity,
+                "unit": product.unit,
+            }
+        )
+
+    contact = supplier.contact_person or supplier.name
+    item_text = ", ".join(descriptions)
+    if store.preferred_language in {"hi", "hinglish"}:
+        message = (
+            f"Namaste {contact} ji, {store.name} se bol rahe hain. "
+            f"Kripya yeh order bhej dijiye: {item_text}."
+        )
+    else:
+        message = (
+            f"Hello {contact}, {store.name} would like to place this order: "
+            f"{item_text}. Please confirm availability."
+        )
+
+    return {
+        "supplier_id": supplier.id,
+        "supplier_name": supplier.name,
+        "items": item_results,
+        "message": message,
+        "requires_approval": True,
+    }
 
 
 def update_purchase_order_status(
@@ -234,24 +409,45 @@ def update_purchase_order_status(
     if not po:
         raise HTTPException(status_code=404, detail="Purchase order not found")
 
+    allowed_transitions = {
+        "draft": {"approved", "received", "cancelled"},
+        "approved": {"sent", "received", "cancelled"},
+        "sent": {"received", "cancelled"},
+        "received": set(),
+        "cancelled": set(),
+    }
+    if new_status != po.status and new_status not in allowed_transitions.get(po.status, set()):
+        raise HTTPException(
+            status_code=409,
+            detail=f"Cannot transition purchase order from {po.status} to {new_status}",
+        )
+    if new_status == po.status:
+        return next(x for x in list_purchase_orders(db, store_id) if x["id"] == po.id)
+
     now = datetime.now(timezone.utc)
     if new_status in {"approved", "sent"} and not po.approved_at:
         po.approved_at = now
     if new_status == "received" and po.status != "received":
         po.received_at = now
         for item in po.items:
-            prod = db.scalar(select(Product).where(Product.id == item.product_id))
-            if prod:
-                apply_stock_delta(
-                    db,
-                    store_id=store_id,
-                    product=prod,
-                    delta=item.quantity,
-                    movement_type="purchase",
-                    reference_type="purchase_order",
-                    reference_id=po.po_number,
-                    note=f"Received {po.po_number}",
+            prod = db.scalar(
+                select(Product).where(
+                    Product.id == item.product_id,
+                    Product.store_id == store_id,
                 )
+            )
+            if not prod:
+                raise HTTPException(status_code=404, detail="Purchase order product not found")
+            apply_stock_delta(
+                db,
+                store_id=store_id,
+                product=prod,
+                delta=item.quantity,
+                movement_type="purchase",
+                reference_type="purchase_order",
+                reference_id=po.po_number,
+                note=f"Received {po.po_number}",
+            )
 
     po.status = new_status
     db.add(
