@@ -4,12 +4,13 @@ from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
-from app.models import AuditLog, Customer, Invoice, Order, OrderItem, Payment, Product
+from app.models import AuditLog, Customer, Invoice, Order, OrderItem, Payment, Product, Store
 from app.schemas.domain import (
     BillCalculateRequest,
     OrderCreateRequest,
     PaymentRecordRequest,
 )
+from app.services import pdf_service
 from app.services.inventory_service import apply_stock_delta
 
 
@@ -270,16 +271,28 @@ def create_order(db: Session, store_id: str, payload: OrderCreateRequest) -> dic
     return get_order(db, store_id, order.id)
 
 
-def get_order(db: Session, store_id: str, order_id: str) -> dict:
-    order = db.scalar(
+def get_order(
+    db: Session,
+    store_id: str,
+    order_id: str | None = None,
+    order_number: str | None = None,
+) -> dict:
+    if not order_id and not order_number:
+        raise HTTPException(status_code=400, detail="Either order_id or order_number is required")
+    stmt = (
         select(Order)
         .options(
             joinedload(Order.customer),
             joinedload(Order.items).joinedload(OrderItem.product),
             joinedload(Order.invoice),
         )
-        .where(Order.id == order_id, Order.store_id == store_id)
+        .where(Order.store_id == store_id)
     )
+    if order_id:
+        stmt = stmt.where(Order.id == order_id)
+    else:
+        stmt = stmt.where(Order.order_number == order_number)
+    order = db.scalar(stmt)
     if not order:
         raise HTTPException(status_code=404, detail="Order not found")
     return serialize_order(order)
@@ -329,6 +342,19 @@ def update_order_status(db: Session, store_id: str, order_id: str, new_status: s
 
     if order.status == "cancelled":
         raise HTTPException(status_code=400, detail="Cancelled order cannot be updated")
+
+    valid_transitions = {
+        "draft": {"draft", "confirmed", "packed", "completed", "cancelled"},
+        "confirmed": {"confirmed", "packed", "completed", "cancelled"},
+        "packed": {"packed", "completed", "cancelled"},
+        "completed": {"completed", "cancelled"},
+        "cancelled": set(),
+    }
+    if new_status not in valid_transitions.get(order.status, set()):
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid order status transition: {order.status} -> {new_status}",
+        )
 
     was_deducted = order.status in {"confirmed", "packed", "completed"}
     will_deduct = new_status in {"confirmed", "packed", "completed"}
@@ -484,4 +510,128 @@ def record_payment(
         "is_simulated": payment.is_simulated,
         "paid_at": payment.paid_at,
         "created_at": payment.created_at,
+    }
+
+
+def _serialize_invoice(inv: Invoice) -> dict:
+    return {
+        "id": inv.id,
+        "invoice_number": inv.invoice_number,
+        "order_id": inv.order_id,
+        "customer_id": inv.customer_id,
+        "subtotal": float(inv.subtotal),
+        "discount_amount": float(inv.discount_amount),
+        "tax_amount": float(inv.tax_amount),
+        "total_amount": float(inv.total_amount),
+        "status": inv.status,
+        "pdf_path": inv.pdf_path,
+        "pdf_url": f"/api/v1/invoices/{inv.id}/pdf",
+        "issued_at": inv.issued_at,
+    }
+
+
+def generate_invoice_with_pdf(db: Session, store_id: str, order_id: str) -> dict:
+    inv = generate_or_get_invoice(db, store_id, order_id)
+    order = db.scalar(
+        select(Order)
+        .options(joinedload(Order.items))
+        .where(Order.id == inv.order_id, Order.store_id == store_id)
+    )
+    store = db.scalar(select(Store).where(Store.id == store_id))
+    customer = (
+        db.scalar(
+            select(Customer).where(
+                Customer.id == inv.customer_id, Customer.store_id == store_id
+            )
+        )
+        if inv.customer_id
+        else None
+    )
+    if not order or not store:
+        raise HTTPException(status_code=404, detail="Order or store missing")
+
+    pdf_path = pdf_service.generate_invoice_pdf(store, order, inv, customer)
+    inv.pdf_path = str(pdf_path)
+    db.commit()
+    db.refresh(inv)
+    return _serialize_invoice(inv)
+
+
+def get_invoice(
+    db: Session,
+    store_id: str,
+    invoice_id: str | None = None,
+    invoice_number: str | None = None,
+    order_id: str | None = None,
+) -> dict:
+    if not invoice_id and not invoice_number and not order_id:
+        raise HTTPException(
+            status_code=400,
+            detail="One of invoice_id, invoice_number, or order_id is required",
+        )
+    stmt = select(Invoice).where(Invoice.store_id == store_id)
+    if invoice_id:
+        stmt = stmt.where(Invoice.id == invoice_id)
+    elif invoice_number:
+        stmt = stmt.where(Invoice.invoice_number == invoice_number)
+    else:
+        stmt = stmt.where(Invoice.order_id == order_id)
+
+    inv = db.scalar(stmt)
+    if not inv:
+        raise HTTPException(status_code=404, detail="Invoice not found")
+    return _serialize_invoice(inv)
+
+
+def get_payment_history(
+    db: Session,
+    store_id: str,
+    customer_id: str | None = None,
+    order_id: str | None = None,
+    limit: int = 50,
+) -> list[dict]:
+    stmt = (
+        select(Payment)
+        .where(Payment.store_id == store_id)
+        .order_by(Payment.created_at.desc())
+        .limit(limit)
+    )
+    if customer_id:
+        stmt = stmt.where(Payment.customer_id == customer_id)
+    if order_id:
+        stmt = stmt.where(Payment.order_id == order_id)
+    rows = db.scalars(stmt).all()
+    return [
+        {
+            "id": p.id,
+            "order_id": p.order_id,
+            "invoice_id": p.invoice_id,
+            "customer_id": p.customer_id,
+            "amount": float(p.amount),
+            "method": p.method,
+            "status": p.status,
+            "reference_code": p.reference_code,
+            "is_simulated": p.is_simulated,
+            "paid_at": p.paid_at,
+            "created_at": p.created_at,
+        }
+        for p in rows
+    ]
+
+
+def get_outstanding_bills(
+    db: Session, store_id: str, customer_id: str | None = None
+) -> dict:
+    orders = list_orders(db, store_id, limit=200)
+    pending = [
+        o
+        for o in orders
+        if o["payment_status"] in {"unpaid", "pending", "partial"}
+        and (not customer_id or o["customer_id"] == customer_id)
+    ]
+    total_outstanding = round(sum(float(o["total_amount"]) for o in pending), 2)
+    return {
+        "bills": pending,
+        "count": len(pending),
+        "total_outstanding": total_outstanding,
     }
