@@ -1,6 +1,6 @@
 # KiranaOS — Project Progress & Master Checklist
 
-**Current Phase:** Phase 3 — MCP Implementation (In Progress: Inventory + Billing MCP Complete)  
+**Current Phase:** Phase 3 — MCP Implementation (In Progress: Inventory + Billing + Customer MCP Complete)
 **Last Updated:** 2026-12-10  
 **Target Environment:** Windows 11 Home (Intel Core Ultra 7 155H, Intel Arc iGPU, 16 GB RAM, 512 GB NVMe SSD)
 
@@ -13,7 +13,7 @@
 | 0 | Inspect & Plan | Completed | Environment audit, Unslop review, architecture, DB schema, MCP plan, docs |
 | 1 | Design & Frontend Foundation | Completed | Design system, app shell, all 11 modules with realistic sample data, Unslop audit |
 | 2 | Backend & Database | Completed | FastAPI, SQLite/SQLAlchemy, Alembic, 22 tables, 60-day seed data, CRUD APIs, FE wiring |
-| 3 | MCP Implementation | In Progress | Official MCP SDK `1.30.0`; Inventory (`11`) + Billing (`9`) = `20/58` tools complete |
+| 3 | MCP Implementation | In Progress | Official MCP SDK `1.30.0`; Inventory (`11`) + Billing (`9`) + Customer (`9`) = `29/58` tools complete |
 | 4 | AI Integration | Pending | Ollama + Qwen3.5 4B, central orchestrator, language detection, approvals, chat persistence |
 | 5 | Business Workflows | Pending | End-to-end order, billing, PDF invoice, payments, email/reminder, supplier PO flows |
 | 6 | Voice & Multilingual | Pending | STT/TTS adapters, Hindi/Hinglish/Kannada/English, voice orders, simulated call mode |
@@ -73,7 +73,7 @@
 - [x] Build 6 standalone MCP servers using official `mcp` Python SDK (`FastMCP`):
   - [x] `inventory_server.py` (11 tools) + standalone `stdio` MCP protocol tests (`2/2` passing)
   - [x] `billing_server.py` (9 tools) + standalone `stdio` MCP protocol tests (`2/2` passing)
-  - [ ] `customer_server.py` (9 tools)
+  - [x] `customer_server.py` (9 tools) + standalone `stdio` MCP protocol tests (`4/4` passing)
   - [ ] `supplier_server.py` (9 tools)
   - [ ] `communication_server.py` (9 tools)
   - [ ] `analytics_server.py` (11 tools)

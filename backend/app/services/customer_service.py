@@ -236,6 +236,7 @@ def update_customer(db: Session, store_id: str, customer_id: str, payload: Custo
     if not c:
         raise HTTPException(status_code=404, detail="Customer not found")
 
+    updated_fields = []
     for field in [
         "name",
         "phone",
@@ -251,7 +252,18 @@ def update_customer(db: Session, store_id: str, customer_id: str, payload: Custo
         val = getattr(payload, field)
         if val is not None:
             setattr(c, field, val.strip() if isinstance(val, str) else val)
+            updated_fields.append(field)
 
+    db.add(
+        AuditLog(
+            store_id=store_id,
+            actor_type="merchant",
+            action="customer.updated",
+            entity_type="customer",
+            entity_id=c.id,
+            details_json={"updated_fields": updated_fields},
+        )
+    )
     db.commit()
     return get_customer_detail(db, store_id, c.id)
 
@@ -284,3 +296,163 @@ def save_preference(
         )
     db.commit()
     return {"saved": True, "customer_id": customer_id}
+
+
+def get_customer_history(
+    db: Session, store_id: str, customer_id: str, limit: int = 10
+) -> dict:
+    c = db.scalar(
+        select(Customer).where(Customer.id == customer_id, Customer.store_id == store_id)
+    )
+    if not c:
+        raise HTTPException(status_code=404, detail="Customer not found")
+
+    orders = list(
+        db.scalars(
+            select(Order)
+            .options(joinedload(Order.items), joinedload(Order.invoice))
+            .where(Order.store_id == store_id, Order.customer_id == c.id)
+            .order_by(Order.created_at.desc())
+            .limit(limit)
+        )
+        .unique()
+        .all()
+    )
+    return {
+        "customer_id": c.id,
+        "customer_name": c.name,
+        "orders": [
+            {
+                "id": o.id,
+                "order_number": o.order_number,
+                "status": o.status,
+                "payment_status": o.payment_status,
+                "payment_method": o.payment_method,
+                "total_amount": float(o.total_amount),
+                "invoice_number": o.invoice.invoice_number if o.invoice else None,
+                "created_at": o.created_at,
+                "items": [
+                    {
+                        "product_id": it.product_id,
+                        "product_name": it.product_name_snapshot,
+                        "quantity": float(it.quantity),
+                        "unit_price": float(it.unit_price),
+                        "line_total": float(it.line_total),
+                    }
+                    for it in o.items
+                ],
+            }
+            for o in orders
+        ],
+    }
+
+
+def get_customer_preferences(db: Session, store_id: str, customer_id: str) -> dict:
+    c = db.scalar(
+        select(Customer)
+        .options(joinedload(Customer.preferences), joinedload(Customer.memories))
+        .where(Customer.id == customer_id, Customer.store_id == store_id)
+    )
+    if not c:
+        raise HTTPException(status_code=404, detail="Customer not found")
+    return {
+        "customer_id": c.id,
+        "customer_name": c.name,
+        "preferred_language": c.preferred_language,
+        "preferences": [
+            {"key": p.preference_key, "value": p.preference_value} for p in c.preferences
+        ],
+        "memories": [
+            {
+                "id": m.id,
+                "memory_type": m.memory_type,
+                "content": m.content,
+                "source": m.source_reference or "DB",
+                "created_at": m.created_at,
+            }
+            for m in c.memories
+        ],
+    }
+
+
+def get_customer_favourite_products(
+    db: Session, store_id: str, customer_id: str, limit: int = 5
+) -> dict:
+    c = db.scalar(
+        select(Customer).where(Customer.id == customer_id, Customer.store_id == store_id)
+    )
+    if not c:
+        raise HTTPException(status_code=404, detail="Customer not found")
+
+    fav_rows = db.execute(
+        select(
+            OrderItem.product_id,
+            OrderItem.product_name_snapshot,
+            func.count(func.distinct(OrderItem.order_id)).label("order_freq"),
+            func.sum(OrderItem.quantity).label("qty_sum"),
+        )
+        .join(Order, Order.id == OrderItem.order_id)
+        .where(
+            Order.store_id == store_id,
+            Order.customer_id == c.id,
+            Order.status != "cancelled",
+        )
+        .group_by(OrderItem.product_id, OrderItem.product_name_snapshot)
+        .order_by(func.count(func.distinct(OrderItem.order_id)).desc())
+        .limit(limit)
+    ).all()
+
+    return {
+        "customer_id": c.id,
+        "customer_name": c.name,
+        "favourite_products": [
+            {
+                "product_id": r[0],
+                "name": r[1],
+                "order_count": int(r[2]),
+                "total_qty": float(r[3] or 0),
+            }
+            for r in fav_rows
+        ],
+    }
+
+
+def get_outstanding_balance(db: Session, store_id: str, customer_id: str) -> dict:
+    c = db.scalar(
+        select(Customer).where(Customer.id == customer_id, Customer.store_id == store_id)
+    )
+    if not c:
+        raise HTTPException(status_code=404, detail="Customer not found")
+
+    pending_orders = list(
+        db.scalars(
+            select(Order)
+            .options(joinedload(Order.invoice))
+            .where(
+                Order.store_id == store_id,
+                Order.customer_id == c.id,
+                Order.payment_status.in_(["unpaid", "pending", "partial"]),
+            )
+            .order_by(Order.created_at.desc())
+        )
+        .unique()
+        .all()
+    )
+
+    return {
+        "customer_id": c.id,
+        "customer_name": c.name,
+        "outstanding_balance": float(c.outstanding_balance),
+        "credit_limit": float(c.credit_limit),
+        "pending_bills": [
+            {
+                "order_id": o.id,
+                "order_number": o.order_number,
+                "invoice_number": o.invoice.invoice_number if o.invoice else None,
+                "total_amount": float(o.total_amount),
+                "payment_status": o.payment_status,
+                "created_at": o.created_at,
+            }
+            for o in pending_orders
+        ],
+    }
